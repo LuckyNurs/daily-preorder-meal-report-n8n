@@ -1,0 +1,185 @@
+{
+  "name": "Daily Pre Order Meal List Report (BSJ)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "624cb583-aa2b-4148-b431-da70676bec7e",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [2368, -608]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT \n    o.bill_number,\n    oi.pre_order_date,\n    oi.menu_name,\n    oi.quantity,\n    oi.student_id,\n    oi.student_name,\n    oi.student_class_name,\n    oi.meals_period\nFROM schema_placeholder.\"orders\" o\nJOIN schema_placeholder.order_brands ob ON ob.order_id = o.id\nJOIN schema_placeholder.order_items oi ON oi.order_brand_id = ob.id\nWHERE \n    o.transaction_type = 'PRE_ORDER'\n    AND o.order_status = 'COMPLETED'\n    AND oi.status = 'ORDERED'\n    AND oi.pre_order_date = CURRENT_DATE;",
+        "additionalFields": {}
+      },
+      "id": "07bab3ce-f1cb-4edd-aa65-82752e6ca310",
+      "name": "Postgres",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 1,
+      "position": [864, 0],
+      "credentials": {
+        "postgres": {
+          "id": "PLACEHOLDER_POSTGRES_CRED",
+          "name": "PLACEHOLDER_POSTGRES_CRED"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "batchSize": 100,
+        "options": {}
+      },
+      "id": "da3687ba-2767-4069-ac8d-fe063aa19440",
+      "name": "SplitInBatches",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 2,
+      "position": [1680, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nconst sheetNode = $node[\"Google Sheets\"];\nconst sheetData = sheetNode.json.sheets[0];\n\nif (items[0].json.firstBatch && sheetData?.rowCount === 0) {\n  const headers = Object.keys(items[0].json);\n  const headerRow = {};\n  headers.forEach(h => headerRow[h] = h);\n  return [\n    { json: headerRow },\n    ...items\n  ];\n}\nreturn items;"
+      },
+      "id": "86da0b7c-a3a2-4272-bd8c-5feb08ec9368",
+      "name": "Add Header If First Batch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2912, -448]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "SPREADSHEET_ID_PLACEHOLDER",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "SPREADSHEET_ID_PLACEHOLDER",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "bill_number": "={{ $json.bill_number }}",
+            "pre_order_date": "={{ $json.pre_order_date }}",
+            "menu_name": "={{ $json.menu_name }}",
+            "quantity": "={{ $json.quantity }}",
+            "student_id": "={{ $json.student_id }}",
+            "student_name": "={{ $json.student_name }}",
+            "student_class_name": "={{ $json.student_class_name }}",
+            "meals_period": "={{ $json.meals_period }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {"id":"bill_number","displayName":"bill_number","type":"string"},
+            {"id":"pre_order_date","displayName":"pre_order_date","type":"string"},
+            {"id":"menu_name","displayName":"menu_name","type":"string"},
+            {"id":"quantity","displayName":"quantity","type":"string"},
+            {"id":"student_id","displayName":"student_id","type":"string"},
+            {"id":"student_name","displayName":"student_name","type":"string"},
+            {"id":"student_class_name","displayName":"student_class_name","type":"string"},
+            {"id":"meals_period","displayName":"meals_period","type":"string"},
+            {"id":"firstBatch","displayName":"firstBatch","type":"string","removed":true}
+          ]
+        }
+      },
+      "id": "4c0d036d-005f-4155-81c0-f73d5723b15c",
+      "name": "Google Sheets Append",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [3424, -288],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "PLACEHOLDER_GOOGLE_SHEETS_CRED",
+          "name": "PLACEHOLDER_GOOGLE_SHEETS_CRED"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {},
+          "conditions": [{"id":"c9f04220","leftValue":"={{Object.keys($json).length}}","rightValue":0,"operator":{"type":"number","operation":"gt"}}],
+          "combinator":"and"
+        },
+        "options": {}
+      },
+      "id": "af5de319-4fc4-4b8c-a60e-8d375890db1c",
+      "name": "IF Continue",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [3792, 32]
+    },
+    {
+      "parameters": {
+        "resource": "spreadsheet",
+        "title": "={{ \"PreOrder_Meal_List_Cut_Off_\" + new Date().toISOString().slice(0,10)}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [448, 0],
+      "id": "a159dcd6-a0f2-4723-876b-fcfe6a28409b",
+      "name": "Google Sheets",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "PLACEHOLDER_GOOGLE_SHEETS_CRED",
+          "name": "PLACEHOLDER_GOOGLE_SHEETS_CRED"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "folder",
+        "operation": "share",
+        "folderNoRootId": {
+          "__rl": true,
+          "value": "SPREADSHEET_ID_PLACEHOLDER",
+          "mode": "id"
+        },
+        "permissionsUi": {"permissionsValues":{"role":"reader","type":"anyone"}},
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [2704, 32],
+      "id": "49115bf7-0a89-4490-976f-686123429d70",
+      "name": "Google Drive1",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "PLACEHOLDER_GOOGLE_DRIVE_CRED",
+          "name": "PLACEHOLDER_GOOGLE_DRIVE_CRED"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {},
+          "conditions": [{"id":"600dd198","leftValue":"={{ $json.firstBatch }}","rightValue":"true","operator":{"type":"boolean","operation":"true","singleValue":true}}],
+          "combinator":"and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [2448, -304],
+      "id": "60eba5d8-25ad-4dba-af7d-e6787d2a3b9f",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "sendTo": "user@example.com",
+        "subject": "=Daily Pre-Order Meal Report",
+        "message": "=<p>Dear All,</p>\n<p>Please find attached data of <b>Cancelled / Void Pre-Meal Orders</b> for <b>{{ $today }}</b>:</p>\n\n{{ $('Create Table Void Order').all().map(i => i.json.body).join('<br><br>') }}\n\n<p><b>Pre-Order Meal Summary Report (After Void)</b></p>\n<p>Date: {{ $today }}<br>Total Pre-Order Meals (after void): <b>{{ $('GetSummary').item.json.total_orders }} </b></p>\n<p>Detailed data for your reference:<br>\n<a href=\"{{ $node[\"Google Sheets\"].json[\"spreadsheetUrl\"] }}\">Open Google Sheet</a></p>\n<p>Best regards,<br>Helpdesk</p>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [3040, 32],
+      "id": "2791b65f-87ca-4b3b-9e0a-bbc13fa79a44",
+      "name": "Gmail",
